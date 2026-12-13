@@ -2,35 +2,78 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#010205">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="format-detection" content="telephone=no">
 <title>鎏金星河 · 圣夜织梦 — Black-Gold Crystal Master</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { width: 100%; height: 100%; overflow: hidden; background: #010205; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden; background: #010205;
+    -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none;
+    -webkit-text-size-adjust: 100%;
+  }
+  /* 播放模式：舞台就是整个视口（不再写死 1920×1080，杜绝 CSS 拉伸变形） */
   #stage {
-    position: fixed; left: 50%; top: 50%;
-    width: 1920px; height: 1080px;
-    transform: translate(-50%, -50%) scale(1);
+    position: fixed; left: 0; top: 0;
+    width: 100%; height: 100%;
     transform-origin: 50% 50%;
     background: #010205;
   }
+  /* 母带模式：保留 1920×1080 舞台，由 JS 等比缩放，画面与旧版逐帧一致 */
+  body.capture #stage {
+    left: 50%; top: 50%;
+    width: 1920px; height: 1080px;
+    transform: translate(-50%, -50%) scale(1);
+  }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  /* 入场：全屏载入封面（自动进入，不拦点击；慢设备也能看到进度） */
   #boot {
-    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-    background: #010205; color: rgba(255, 226, 170, 0.72);
-    font: 300 15px/1.6 "Segoe UI", "Microsoft YaHei", sans-serif; letter-spacing: 0.42em;
-    transition: opacity 0.9s ease; z-index: 5;
+    position: fixed; inset: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(130% 92% at 50% 40%, #0b0b14 0%, #05050a 46%, #010205 100%);
+    color: rgba(255, 226, 170, 0.8);
+    font: 300 15px/1.6 "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    opacity: 1; transition: opacity 0.75s ease;
   }
   #boot.done { opacity: 0; pointer-events: none; }
-  #boot.gate { cursor: pointer; flex-direction: column; gap: 18px; }
-  #boot .g1 { font-size: 17px; letter-spacing: 0.62em; color: rgba(255, 231, 186, 0.9); }
-  #boot .g2 { font-size: 12px; letter-spacing: 0.34em; color: rgba(255, 226, 170, 0.42); }
+  .gate-inner {
+    display: flex; flex-direction: column; align-items: center; text-align: center;
+    gap: clamp(12px, 2.6vh, 24px);
+    padding: 24px 22px;
+    max-width: min(92vw, 620px);
+  }
+  .g-eyebrow { font-size: clamp(10px, 2.5vw, 13px); letter-spacing: 0.42em; color: rgba(255, 216, 150, 0.52); }
+  .g-title {
+    font-family: "Georgia", "Songti SC", "Noto Serif SC", serif;
+    font-size: clamp(38px, 11vw, 68px); line-height: 1.18; letter-spacing: 0.14em;
+    background: linear-gradient(112deg, #e8be66 0%, #fff2cc 30%, #ffffff 46%, #ffcf64 62%, #fff6dd 84%, #e8be66 100%);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: #ffe9bd;
+    filter: drop-shadow(0 6px 26px rgba(255, 198, 82, 0.28));
+  }
+  .g-sub { font-size: clamp(11px, 3vw, 14px); letter-spacing: 0.30em; color: rgba(240, 226, 198, 0.58); }
+  .g-bar {
+    width: clamp(170px, 56vw, 300px); height: 2px; border-radius: 2px;
+    background: rgba(255, 220, 160, 0.16); overflow: hidden;
+  }
+  .g-bar i {
+    display: block; width: 0%; height: 100%;
+    background: linear-gradient(90deg, rgba(198, 142, 44, 0.85), #ffe3a6 55%, rgba(198, 142, 44, 0.85));
+    transition: width 0.4s ease;
+  }
+  .g-stat { font-size: clamp(10px, 2.7vw, 12px); letter-spacing: 0.2em; color: rgba(235, 220, 190, 0.46); min-height: 1.2em; }
   #hint {
-    position: absolute; right: 42px; bottom: 34px; z-index: 4;
-    font: 300 14px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif;
-    letter-spacing: 0.22em; color: rgba(235, 214, 170, 0.62);
-    border: 1px solid rgba(235, 210, 160, 0.28); border-radius: 999px;
-    padding: 9px 20px; cursor: pointer; background: rgba(10, 10, 14, 0.4);
-    backdrop-filter: blur(4px); display: none;
+    position: fixed; z-index: 15;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    font: 300 13px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif;
+    letter-spacing: 0.16em; color: rgba(240, 220, 180, 0.8);
+    border: 1px solid rgba(235, 210, 160, 0.32); border-radius: 999px;
+    padding: 9px 16px; cursor: pointer; background: rgba(10, 10, 14, 0.55);
+    backdrop-filter: blur(6px); display: none;
   }
   #hint.show { display: block; }
   #overlay {
@@ -79,6 +122,28 @@
     color: rgba(226, 206, 165, 0.56);
     opacity: 0;
   }
+
+  /* 竖屏 / 窄屏：标题组改为底部居中，字号随视口收缩 */
+  @media (max-aspect-ratio: 1/1), (max-width: 700px) {
+    .title-block { left: 7vw; right: 7vw; top: auto; bottom: 16vh; text-align: center; }
+    .eyebrow { font-size: clamp(9px, 2.5vw, 12px); letter-spacing: 0.34em; margin-bottom: 12px; }
+    .headline-line { font-size: clamp(30px, 10vw, 54px); letter-spacing: 0.09em; line-height: 1.16; }
+    .rule { width: 34vw; margin: 14px auto 12px; }
+    .sub { font-size: clamp(11px, 3.3vw, 15px); letter-spacing: 0.24em; }
+    .tag-bottom {
+      left: 0; right: 0; bottom: calc(6vh + env(safe-area-inset-bottom));
+      text-align: center; font-size: 10px; letter-spacing: 0.22em;
+    }
+  }
+  /* 横屏矮屏（手机横放）：标题缩小，避免压住树顶 */
+  @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+    .title-block { left: 6vw; top: 16vh; }
+    .eyebrow { font-size: 10px; margin-bottom: 10px; }
+    .headline-line { font-size: clamp(26px, 4.6vh, 40px); letter-spacing: 0.09em; }
+    .rule { width: 120px; margin: 10px 0 9px; }
+    .sub { font-size: 12px; letter-spacing: 0.22em; }
+    .tag-bottom { left: 6vw; bottom: 8vh; font-size: 10px; }
+  }
 </style>
 </head>
 <body>
@@ -94,14 +159,22 @@
   </div>
   <div class="tag-bottom" id="elTag">CRYSTAL GOLD · 3D PARTICLE EDITION</div>
 </div>
-<div id="boot">正在铺开星河</div>
-<audio id="bgm" src="audio/mix_final_v10.m4a" loop preload="auto"></audio>
-<button id="hint">点击开启声音</button>
+</div>
+<audio id="bgm" src="audio/mix_final_v10.m4a" loop preload="auto" playsinline webkit-playsinline></audio>
+<button id="hint">🔊 点击开启声音</button>
+<div id="boot">
+  <div class="gate-inner">
+    <div class="g-eyebrow">MERRY CHRISTMAS · 2026</div>
+    <div class="g-title">圣夜织梦</div>
+    <div class="g-sub">鎏金星河 · 3D PARTICLE</div>
+    <div class="g-bar"><i id="gBar"></i></div>
+    <div class="g-stat" id="gStat">正在铺开星河 · 0%</div>
+  </div>
 </div>
 <script>
 window.ready = false;
 
-(function() {
+(async function() {
   const QS = new URLSearchParams(location.search);
   const CAPTURE = QS.has('capture');                 // ?capture=1 → 渲染母带：1080p + 1.5x 超采样，行为与旧版一致
   const SMALL = matchMedia('(max-width: 900px)').matches || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
@@ -116,16 +189,48 @@ window.ready = false;
     preserveDrawingBuffer: CAPTURE,
     powerPreference: 'high-performance'
   });
-  if (!gl) { document.body.innerHTML = '<h1 style="color:#fff">WebGL2 required</h1>'; return; }
+  if (!gl) {
+    const s = document.getElementById('gStat');
+    if (s) s.textContent = '当前浏览器未开启 WebGL2，无法显示 3D 粒子';
+    return;
+  }
 
-  // 播放模式按设备分档：手机 1024x576 / 桌面 1920x1080；超采样只在母带模式拉满
+  // ---- 分辨率自适应：画布跟随视口宽高比，像素量按设备 DPR 与预算取最优 ----
   const qOverride = parseFloat(QS.get('q') || '');
-  let W = CAPTURE ? 1920 : (SMALL ? 1024 : 1920);
-  let H = CAPTURE ? 1080 : (SMALL ? 576 : 1080);
-  let SS = CAPTURE ? 1.5 : (SMALL ? 0.9 : 1.0);
-  if (qOverride > 0) { W = Math.round(1920 * qOverride); H = Math.round(1080 * qOverride); SS = 1.0; }
-  let SW = Math.round(W * SS), SH = Math.round(H * SS);
+  const DPR = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2.5);
+  const BUDGET = 0.95e6;        // 手机档像素预算上限；桌面档见 computeSize
+  const STEP_OVR = QS.has('step') ? Math.max(0, Math.min(3, parseInt(QS.get('step'), 10) || 0)) : -1;
+  let qualityStep = STEP_OVR >= 0 ? STEP_OVR : 0;   // 0 = 全效果；帧率不够时逐级降档
+
+  // 软件光栅（无 GPU 的内嵌 WebView / 省电模式 / 远程桌面）按保守档起步，避免首帧几秒不动
+  try {
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    if (dbg && STEP_OVR < 0 && !CAPTURE) {
+      const r = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '');
+      if (/SwiftShader|Software|llvmpipe|Basic Render|Mali-4|Adreno \(TM\) [3-5]/i.test(r)) qualityStep = 2;
+    }
+  } catch (e) {}
+
+  function computeSize() {
+    if (CAPTURE) return { W: 1920, H: 1080, SS: 1.5 };
+    const vw = Math.max(240, window.innerWidth || 1024);
+    const vh = Math.max(240, window.innerHeight || 768);
+    const qMul = qOverride > 0 ? qOverride : 1;
+    const base = SMALL ? BUDGET : 2.3e6;                  // 桌面 2.3MP / 手机 0.95MP
+    const budget = base * qMul * qMul * Math.pow(0.78, qualityStep);
+    let s = Math.min(DPR, Math.sqrt(budget / (vw * vh)));
+    s = Math.max(s, 0.45);
+    return { W: Math.round(vw * s), H: Math.round(vh * s), SS: 1.0 };
+  }
+
+  let W, H, SS, SW, SH;
+  {
+    const sz = computeSize();
+    W = sz.W; H = sz.H; SS = sz.SS;
+    SW = Math.round(W * SS); SH = Math.round(H * SS);
+  }
   canvas.width = W; canvas.height = H;
+  if (CAPTURE) document.body.classList.add('capture');
 
   // Deterministic PRNG
   function mulberry32(a) {
@@ -200,14 +305,24 @@ window.ready = false;
     return { fb, tex, w, h };
   }
 
-  const sceneFBO = createFBO(SW, SH);
-  // 泛光链经过阈值后已经压到 LDR 区间，用 RGBA8 足够，带宽减半
-  const bloomA = createFBO(W >> 1, H >> 1, true);
-  const bloomB = createFBO(W >> 1, H >> 1, true);
-  const bloomC = createFBO(W >> 2, H >> 2, true);
-  const bloomD = createFBO(W >> 2, H >> 2, true);
-  const flareA = createFBO(W >> 2, H >> 2, true);
-  const flareB = createFBO(W >> 2, H >> 2, true);
+  // 渲染目标随分辨率重建（窗口尺寸变化 / 自动降档时）
+  let sceneFBO, bloomA, bloomB, bloomC, bloomD, flareA, flareB;
+  function disposeFBO(f) { if (!f) return; gl.deleteTexture(f.tex); gl.deleteFramebuffer(f.fb); }
+  function buildTargets() {
+    [sceneFBO, bloomA, bloomB, bloomC, bloomD, flareA, flareB].forEach(disposeFBO);
+    const hw = Math.max(2, W >> 1), hh = Math.max(2, H >> 1);
+    const qw = Math.max(2, W >> 2), qh = Math.max(2, H >> 2);
+    sceneFBO = createFBO(SW, SH);
+    // 泛光链经过阈值后已经压到 LDR 区间，用 RGBA8 足够，带宽减半
+    bloomA = createFBO(hw, hh, true);
+    bloomB = createFBO(hw, hh, true);
+    bloomC = createFBO(qw, qh, true);
+    bloomD = createFBO(qw, qh, true);
+    flareA = createFBO(qw, qh, true);
+    flareB = createFBO(qw, qh, true);
+  }
+  buildTargets();
+  await initStep(0.16, '分配渲染目标');
 
   const quadVAO = gl.createVertexArray();
   gl.bindVertexArray(quadVAO);
@@ -1099,6 +1214,8 @@ window.ready = false;
     }
   `);
 
+  await initStep(0.42, '编译着色器');
+
   // =========================================================================
   // Build ~353,000 ULTRA-DENSE Pinpoint Diamond-Glitter 3D Particles (Reference-Grade Density!)
   // =========================================================================
@@ -1676,6 +1793,7 @@ window.ready = false;
   }
 
   const count = positions.length / 3;
+  await initStep(0.70, '编织 ' + count + ' 粒星尘');
   const pVAO = gl.createVertexArray();
   gl.bindVertexArray(pVAO);
   function bindAttr(loc, data, size) {
@@ -1688,6 +1806,7 @@ window.ready = false;
   bindAttr(0, positions, 3);
   bindAttr(1, colors, 3);
   bindAttr(2, metas, 4);
+  await initStep(0.86, '上传显存');
 
   function perspective(fov, aspect, near, far) {
     const f = 1.0 / Math.tan(fov / 2), nf = 1 / (near - far);
@@ -1840,7 +1959,11 @@ window.ready = false;
     }
   }
 
-  const FLARE_STEPS = SMALL && !CAPTURE ? [1.4, 2.8, 5.2] : [1.1, 1.9, 3.1, 4.8, 7.2];
+  const FLARE_BASE = SMALL && !CAPTURE ? [1.4, 2.8, 5.2] : [1.1, 1.9, 3.1, 4.8, 7.2];
+  function flareSteps() {
+    if (qualityStep >= 2) return SMALL ? [1.9] : [1.3, 2.9];
+    return FLARE_BASE;
+  }
 
   function runAnamorphicFlare(srcTex) {
     gl.useProgram(blurProg);
@@ -1848,7 +1971,7 @@ window.ready = false;
     gl.disable(gl.BLEND);
     gl.viewport(0, 0, flareA.w, flareA.h);
     let cur = srcTex;
-    const steps = FLARE_STEPS;
+    const steps = flareSteps();
     for (let i = 0; i < steps.length; i++) {
       const dst = (i % 2 === 0) ? flareA : flareB;
       gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fb);
@@ -1911,8 +2034,28 @@ window.ready = false;
     }
   }
 
+  // 竖屏 / 窄屏：相机整体后撤 + 收敛横向偏移，保证整棵树入画；16:9 及更宽时原样返回
+  function fitCamera(cam, aspect) {
+    const REF = 16 / 9;
+    if (aspect >= REF - 1e-3) return cam;
+    const f = Math.min(2.45, Math.pow(REF / aspect, 0.82));
+    const kx = Math.min(1, Math.max(0.24, aspect / REF));
+    const cx = cam.lookX * kx;
+    const dx = cam.eye[0] - cam.lookX;
+    const dy = cam.eye[1] - cam.center[1];
+    const dz = cam.eye[2] - cam.center[2];
+    return {
+      eye: [cx + dx * f, Math.max(floorY + 0.30, cam.center[1] + dy * f), cam.center[2] + dz * f],
+      center: [cx, cam.center[1], cam.center[2]],
+      up: cam.up, fov: cam.fov, lookX: cx
+    };
+  }
+
+  let lastT = 0;
+
   window.render = function(t) {
-    const cam = getCamera(t);
+    lastT = t;
+    const cam = fitCamera(getCamera(t), W / H);
     const vp = mulMat(perspective(cam.fov * Math.PI / 180, W / H, 0.1, 140), lookAt(cam.eye, cam.center, cam.up));
 
     // Exact 117.2 BPM beat pulse matching Snigellin - Sakura Tears (0.512s/beat, silent breath 6.3-7.98s, huge Drop @ 8.0s!)
@@ -2009,29 +2152,37 @@ window.ready = false;
   /* ======================================================================
      播放模式：母带渲染（?capture=1）不启动，保持 window.render(t) 逐帧契约
      ====================================================================== */
-  const CULL = (SMALL && !CAPTURE) ? 1 : 0;
+  let CULL = (SMALL && !CAPTURE) ? 1 : 0;
+  if (qualityStep >= 2) CULL = 1;
   const LOOP = 18.0;
   const stageEl = document.getElementById('stage');
   const bootEl = document.getElementById('boot');
   const hintEl = document.getElementById('hint');
   const audioEl = document.getElementById('bgm');
+  const gBar = document.getElementById('gBar');
+  const gStat = document.getElementById('gStat');
 
-  window.__stats = { count, W, H, SW, SH, SS, cull: CULL, capture: CAPTURE };
+  window.__stats = { count, W, H, SW, SH, SS, cull: CULL, capture: CAPTURE, quality: qualityStep };
 
-  // 浏览器不允许无声自动播放：给一个入场点击，顺手当封面
-  function armGate() {
-    if (!bootEl) { play(); return; }
-    bootEl.classList.add('gate');
-    bootEl.innerHTML = '<span class="g1">点击进入</span><span class="g2">建议横屏 · 开启声音</span>';
-    bootEl.addEventListener('click', () => { play(); bootDone(); }, { once: true });
+  /* ---------------- 载入进度（真实阶段） ---------------- */
+  function setProgress(p, label) {
+    window.__progress = p;
+    const bar = document.getElementById('gBar');
+    const st = document.getElementById('gStat');
+    if (bar) bar.style.width = Math.round(p * 100) + '%';
+    if (st) st.textContent = label + ' · ' + Math.round(p * 100) + '%';
   }
+  function nextPaint() {
+    return new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+  }
+  async function initStep(p, label) { setProgress(p, label); await nextPaint(); }
 
   function fitStage() {
+    if (!CAPTURE) return;
     const k = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
     stageEl.style.transform = `translate(-50%, -50%) scale(${k})`;
   }
   fitStage();
-  window.addEventListener('resize', fitStage);
 
   let booted = false;
   function bootDone() {
@@ -2040,19 +2191,50 @@ window.ready = false;
     if (!bootEl) return;
     if (CAPTURE) { bootEl.remove(); return; }   // 母带截图时立刻撤掉遮罩，避免前几帧带黑幕
     bootEl.classList.add('done');
-    setTimeout(() => bootEl.remove(), 950);
+    setTimeout(() => bootEl.remove(), 900);
   }
 
   function nowT() {
-    if (audioEl && !audioEl.paused) return audioEl.currentTime % LOOP;
+    if (audioEl && !audioEl.paused && audioEl.readyState >= 2) return audioEl.currentTime % LOOP;
     return (performance.now() - t0) / 1000 % LOOP;
   }
 
-  let playing = false, t0 = 0;
-  function frame() {
+  /* ---------------- 尺寸/质量切换 ---------------- */
+  function applySize() {
+    const sz = computeSize();
+    if (sz.W === W && sz.H === H && sz.SS === SS) return false;
+    W = sz.W; H = sz.H; SS = sz.SS;
+    SW = Math.round(W * SS); SH = Math.round(H * SS);
+    canvas.width = W; canvas.height = H;
+    buildTargets();
+    window.__stats.W = W; window.__stats.H = H;
+    window.__stats.SW = SW; window.__stats.SH = SH; window.__stats.SS = SS;
+    return true;
+  }
+
+  let playing = false, t0 = 0, lastTs = 0, emaMs = 16, frames = 0;
+
+  // 帧率看门狗：慢设备自动降档（分辨率 → 泛光 → 倒影），避免整页卡死
+  function governor(dtMs) {
+    if (STEP_OVR >= 0) return;
+    emaMs = emaMs * 0.88 + dtMs * 0.12;
+    if (++frames % 40 !== 0) return;
+    if (emaMs > 34 && qualityStep < 3) {
+      qualityStep++;
+      if (qualityStep >= 2) CULL = 1;
+      applySize();
+      window.__stats.quality = qualityStep;
+      window.__stats.cull = CULL;
+    }
+  }
+
+  function frame(ts) {
     if (!playing) return;
+    const dt = lastTs ? Math.min(160, ts - lastTs) : 16.7;
+    lastTs = ts;
     window.render(nowT());
-    bootDone();
+    if (!booted) bootDone();
+    if (!CAPTURE) governor(dt);
     requestAnimationFrame(frame);
   }
 
@@ -2060,12 +2242,39 @@ window.ready = false;
     if (playing) return;
     playing = true;
     t0 = performance.now();
-    if (audioEl && !MUTE) {
-      audioEl.currentTime = 0;
-      audioEl.play().then(() => hintEl && hintEl.classList.remove('show'))
-                     .catch(() => hintEl && hintEl.classList.add('show'));
-    }
+    lastTs = 0; emaMs = 16; frames = 0;
     requestAnimationFrame(frame);
+  }
+
+  /* ---------------- 声音：静音起播，点一下开声 ----------------
+     内嵌 WebView / 手机浏览器都会拦「带声音的自动播放」，
+     但放行静音自动播放，所以画面先跑起来，声音等一次触碰再开。 */
+  let soundOn = false;
+  function startSilent() {
+    if (!audioEl || MUTE) return;
+    audioEl.muted = true;
+    const p = audioEl.play();
+    if (p && p.then) {
+      p.then(() => { if (!soundOn && hintEl) hintEl.classList.add('show'); })
+       .catch(() => { if (hintEl) hintEl.classList.add('show'); });
+    }
+  }
+  function unmute() {
+    if (!audioEl || MUTE || soundOn) return;
+    soundOn = true;
+    audioEl.muted = false;
+    try { audioEl.volume = 1; } catch (e) {}
+    // 如果之前被自动播放策略挡住，音轨从 0 开始会跟画面错位，先对齐到当前画面时间
+    try {
+      if (audioEl.paused) audioEl.currentTime = Math.max(0, (lastT || 0) % LOOP);
+    } catch (e) {}
+    const p = audioEl.play();
+    if (p && p.catch) {
+      p.then(() => hintEl && hintEl.classList.remove('show')).catch(() => {
+        audioEl.muted = true; soundOn = false;
+        if (hintEl) hintEl.classList.add('show');
+      });
+    } else if (hintEl) hintEl.classList.remove('show');
   }
 
   if (audioEl) audioEl.addEventListener('error', () => {
@@ -2073,23 +2282,32 @@ window.ready = false;
   });
 
   if (!CAPTURE && !FROZEN) {
+    if (hintEl) hintEl.addEventListener('click', (e) => { e.stopPropagation(); unmute(); });
+    document.addEventListener('pointerdown', () => { if (!soundOn) unmute(); }, { passive: true });
+    document.addEventListener('touchstart', () => { if (!soundOn) unmute(); }, { passive: true });
+
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         playing = false;
         if (audioEl) audioEl.pause();
       } else {
         playing = true;
-        t0 = performance.now() - (audioEl && audioEl.currentTime ? audioEl.currentTime * 1000 : 0);
+        t0 = performance.now();
+        lastTs = 0;
         if (audioEl && !MUTE) audioEl.play().catch(() => {});
         requestAnimationFrame(frame);
       }
     });
-    if (hintEl) hintEl.addEventListener('click', () => {
-      if (!audioEl) return;
-      audioEl.muted = false;
-      audioEl.currentTime = 0;
-      audioEl.play().then(() => hintEl.classList.remove('show')).catch(() => {});
-    });
+
+    // 视口变化（旋转 / 地址栏收起 / 分屏）：重算分辨率并重建渲染目标
+    let rzTimer = 0;
+    const onResize = () => {
+      if (CAPTURE) { fitStage(); return; }
+      clearTimeout(rzTimer);
+      rzTimer = setTimeout(() => { if (applySize() && !playing) window.render(lastT); }, 200);
+    };
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', () => setTimeout(onResize, 260));
   }
 
   // 供性能对比使用：连续渲染 n 帧并用 readPixels 强制同步
@@ -2105,12 +2323,37 @@ window.ready = false;
     return (performance.now() - t1) / n;
   };
 
-  document.fonts.ready.then(() => {
-    window.render(0);
+  /* ---------------- 启动：先出封面进度 → 预热首帧 → 自动播放 ---------------- */
+  (async function boot() {
+    setProgress(window.__progress || 0.62, '正在铺开星河');
+    await nextPaint();
+    // 字体只影响 DOM 排版，最多等 1.2s，绝不让它卡住整页
+    await Promise.race([
+      (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve(),
+      new Promise(r => setTimeout(r, 1200))
+    ]);
+    setProgress(0.92, '预热首帧');
+    await nextPaint();
+    const tPre = performance.now();
+    window.render(0);          // 首帧与播放起点同机位，撤封面即见画
+    // 首帧就慢（软件光栅/低端机）：先降档再进播放，避免进去就卡成 PPT
+    const firstMs = performance.now() - tPre;
+    if (!CAPTURE && STEP_OVR < 0 && firstMs > 1500 && qualityStep < 2) {
+      qualityStep = 2; CULL = 1;
+      applySize();
+      setProgress(0.96, '设备较慢 · 自动降档');
+      await nextPaint();
+      window.render(0);
+    }
     window.ready = true;
-    if (!CAPTURE && !FROZEN) armGate();
-    else bootDone();
-  });
+    setProgress(1, '就绪');
+    await nextPaint();
+    if (CAPTURE) { bootDone(); return; }
+    if (FROZEN) { bootDone(); return; }
+    startSilent();
+    play();
+    bootDone();
+  })();
 })();
 </script>
 </body>
