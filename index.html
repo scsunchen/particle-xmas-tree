@@ -80,19 +80,23 @@
     position: absolute; inset: 0; pointer-events: none;
     font-family: "Georgia", "Songti SC", "STSong", "Noto Serif SC", "Microsoft YaHei", serif;
   }
+  /* 桌面版尺寸全部按视口高度缩：1080p 下与设计稿逐像素一致，窗口变矮也不会撞在一起 */
   .title-block {
-    position: absolute; left: 96px; top: 230px;
+    position: absolute;
+    left: clamp(24px, 5vw, 96px);
+    top: clamp(44px, 21.3vh, 230px);
     color: #fff8e6;
   }
   .eyebrow {
     font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
-    font-size: 16px; font-weight: 500; letter-spacing: 0.46em; text-transform: uppercase;
+    font-size: clamp(10px, 1.48vh, 16px); font-weight: 500; letter-spacing: 0.46em; text-transform: uppercase;
     color: rgba(255, 224, 140, 0.92);
-    margin-bottom: 22px;
+    margin-bottom: clamp(8px, 2.04vh, 22px);
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85);
     opacity: 0;
   }
   .headline-line {
-    font-size: 84px; font-weight: 400; line-height: 1.12; letter-spacing: 0.11em;
+    font-size: clamp(26px, 7.78vh, 84px); font-weight: 400; line-height: 1.12; letter-spacing: 0.11em;
     background: linear-gradient(112deg, #e8be66 0%, #fff2cc 24%, #ffffff 42%, #ffcf64 58%, #fff6dd 82%, #e8be66 100%);
     background-size: 240% 100%;
     background-position: 0% 50%;
@@ -101,7 +105,8 @@
     opacity: 0;
   }
   .rule {
-    width: 184px; height: 2px; margin: 28px 0 24px;
+    width: clamp(96px, 17vh, 184px); height: 2px;
+    margin: clamp(12px, 2.6vh, 28px) 0 clamp(10px, 2.22vh, 24px);
     background: linear-gradient(90deg, rgba(255,216,118,0.85) 0%, #ffffff 28%, rgba(255,232,165,0.82) 55%, transparent 100%);
     background-size: 220% 100%;
     background-position: 0% 50%;
@@ -110,22 +115,24 @@
   }
   .sub {
     font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
-    font-size: 27px; font-weight: 300; letter-spacing: 0.36em;
+    font-size: clamp(13px, 2.5vh, 27px); font-weight: 300; letter-spacing: 0.36em;
     color: rgba(248, 244, 232, 0.90);
     text-shadow: 0 2px 18px rgba(0, 0, 0, 0.95);
     opacity: 0;
   }
   .tag-bottom {
-    position: absolute; left: 96px; bottom: 72px;
+    position: absolute;
+    left: clamp(24px, 5vw, 96px);
+    bottom: clamp(20px, 6.67vh, 72px);
     font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
-    font-size: 14px; letter-spacing: 0.36em;
+    font-size: clamp(10px, 1.3vh, 14px); letter-spacing: 0.36em;
     color: rgba(226, 206, 165, 0.56);
     opacity: 0;
   }
 
   /* 竖屏 / 窄屏：标题组改为底部居中，字号随视口收缩 */
   @media (max-aspect-ratio: 1/1), (max-width: 700px) {
-    .title-block { left: 7vw; right: 7vw; top: auto; bottom: 16vh; text-align: center; }
+    .title-block { left: 7vw; right: 7vw; top: auto; bottom: 13vh; text-align: center; }
     .eyebrow { font-size: clamp(9px, 2.5vw, 12px); letter-spacing: 0.34em; margin-bottom: 12px; }
     .headline-line { font-size: clamp(30px, 10vw, 54px); letter-spacing: 0.09em; line-height: 1.16; }
     .rule { width: 34vw; margin: 14px auto 12px; }
@@ -2041,7 +2048,7 @@ window.ready = false;
   function fitCamera(cam, aspect) {
     const REF = 16 / 9;
     if (aspect >= REF - 1e-3) return cam;
-    const f = Math.min(2.45, Math.pow(REF / aspect, 0.82));
+    const f = Math.min(2.3, Math.pow(REF / aspect, 0.82));
     const kx = Math.min(1, Math.max(0.24, aspect / REF));
     const cx = cam.lookX * kx;
     const dx = cam.eye[0] - cam.lookX;
