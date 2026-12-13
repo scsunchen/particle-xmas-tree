@@ -167,7 +167,7 @@
   <div class="tag-bottom" id="elTag">CRYSTAL GOLD · 3D PARTICLE EDITION</div>
 </div>
 </div>
-<audio id="bgm" src="audio/mix_final_v10.m4a" loop preload="auto" playsinline webkit-playsinline></audio>
+<audio id="bgm" src="audio/mix_final_v11.m4a" loop preload="auto" playsinline webkit-playsinline></audio>
 <button id="hint">🔊 点击开启声音</button>
 <div id="boot">
   <div class="gate-inner">
@@ -525,6 +525,8 @@ window.ready = false;
     uniform float uWaveAmp; // 律动波包络 0 = 关闭
     uniform float uCull;    // 1.0 = 低端设备，剔除超大柔光粒子（填充率开销最大）
     uniform float uT0;      // 撞击/点火时刻（原版写死 1.0s，片头放慢后由 JS 传入 1.6s）
+    uniform float uTD;      // drop / 超新星时刻（原版 8.0s，整片顺延后为 8.6s）
+    uniform float uTW;      // 结晶生长起点（原版 2.5s，顺延后为 3.1s）
     out vec3 vCol;
     out float vKind;
     out float vAlpha;
@@ -583,7 +585,7 @@ window.ready = false;
       // -------------------------------------------------------------------
       if (kind < 0.5) {
         float u = aux;
-        float tBirth = 2.52 + (1.0 - pow(max(0.0, 1.0 - u), 1.0 / 1.85)) * 5.38;
+        float tBirth = uTW + 0.02 + (1.0 - pow(max(0.0, 1.0 - u), 1.0 / 1.85)) * 5.38;
         float age = uTime - tBirth;
         if (age <= 0.0) {
           gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0;
@@ -629,8 +631,8 @@ window.ready = false;
         pos.y += sin(uTime * 2.8 + u * 20.0 + strand * 1.6) * 0.032;
 
         float headDist = abs(u - weaveU);
-        float headGlow = (uTime < 8.35) ? exp(-headDist * 22.0) * (1.0 - sstep(7.95, 8.35, uTime)) : 0.0;
-        if (headGlow > 0.08 && uTime < 8.05) {
+        float headGlow = (uTime < uTD + 0.35) ? exp(-headDist * 22.0) * (1.0 - sstep(uTD - 0.05, uTD + 0.35, uTime)) : 0.0;
+        if (headGlow > 0.08 && uTime < uTD + 0.05) {
           float spray = fract(phase * 37.0) * headGlow;
           pos.xz *= (1.0 + spray * 0.20);
           pos.y -= spray * 0.14;
@@ -647,7 +649,7 @@ window.ready = false;
       // -------------------------------------------------------------------
       else if (kind < 2.5) {
         float u = aux;
-        float tBirth = 2.66 + (1.0 - pow(max(0.0, 1.0 - u), 1.0 / 1.85)) * 5.24;
+        float tBirth = uTW + 0.16 + (1.0 - pow(max(0.0, 1.0 - u), 1.0 / 1.85)) * 5.24;
         float age = uTime - tBirth;
         if (age <= 0.0) {
           gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0;
@@ -689,7 +691,7 @@ window.ready = false;
         float ringGlow = (uTime >= uT0) ? exp(-pow((rDist - rWave) * 2.6, 2.0)) * (1.0 - sstep(1.35, 2.04, ringPhase)) : 0.0;
         // Extra powerful shockwave rings @ t=1.0s & t=8.0s!
         float imp1 = (uTime > uT0 && uTime < uT0 + 2.8) ? exp(-pow((rDist - (uTime - uT0) * 4.5) * 2.2, 2.0)) * exp(-(uTime - uT0) * 0.78) : 0.0;
-        float imp2 = (uTime > 8.0 && uTime < 11.5) ? exp(-pow((rDist - (uTime - 8.0) * 4.8) * 1.9, 2.0)) * exp(-(uTime - 8.0) * 0.70) : 0.0;
+        float imp2 = (uTime > uTD && uTime < uTD + 3.5) ? exp(-pow((rDist - (uTime - uTD) * 4.8) * 1.9, 2.0)) * exp(-(uTime - uTD) * 0.70) : 0.0;
         float totalRing = clamp(ringGlow * 0.85 + imp1 * 1.65 + imp2 * 1.75, 0.0, 2.2);
 
         pos.y = floorY + swell + totalRing * 0.16;
@@ -721,7 +723,7 @@ window.ready = false;
           pos.y = mod(pos.y - uTime * fallSpd + 6.5, 13.0) - 6.5;
           pos.x += sin(uTime * 0.68 + phase * 12.0) * 0.36;
           pos.z += cos(uTime * 0.58 + phase * 9.0) * 0.30;
-          float snowVis = 0.14 + 0.35 * sstep(2.5, 6.5, uTime) + 0.52 * sstep(7.9, 8.6, uTime);
+          float snowVis = 0.14 + 0.35 * sstep(uTW, uTW + 4.0, uTime) + 0.52 * sstep(uTD - 0.1, uTD + 0.6, uTime);
           col = pow(col, vec3(1.32)) * 0.24;
           alpha = snowVis * (0.60 + 0.40 * sin(uTime * 2.2 + phase * 30.0));
         }
@@ -732,9 +734,9 @@ window.ready = false;
       // -------------------------------------------------------------------
       else if (kind < 5.5) {
         float isCore = step(0.95, aux);
-        float preGlow = sstep(7.25, 8.0, uTime) * 0.35;
-        float ignite = (uTime >= 8.0) ? springVal(uTime - 8.0, 15.0, 0.42) : 0.0;
-        float burstFlash = (uTime >= 8.0) ? exp(-(uTime - 8.0) * 3.2) * 2.0 : 0.0;
+        float preGlow = sstep(uTD - 0.75, uTD, uTime) * 0.35;
+        float ignite = (uTime >= uTD) ? springVal(uTime - uTD, 15.0, 0.42) : 0.0;
+        float burstFlash = (uTime >= uTD) ? exp(-(uTime - uTD) * 3.2) * 2.0 : 0.0;
         float vis = max(preGlow, ignite);
         if (vis <= 0.005) {
           gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0;
@@ -844,7 +846,7 @@ window.ready = false;
         } else if (aux >= 0.84) {
           // 8.0s Stage 3: 8,000 Blazing Comet-Tail Radial Supernova Spark Jets (1,000 rays x 8 trail segs)!
           float trailLag = (aux - 0.84) / 0.16; // 0 head -> 1 tail
-          float dt = uTime - 8.00 - trailLag * 0.22;
+          float dt = uTime - uTD - trailLag * 0.22;
           if (dt <= 0.0 || dt > 4.6) {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0;
             vAlpha = 0.0; vCol = vec3(0.0); vKind = 7.0; return;
@@ -865,7 +867,7 @@ window.ready = false;
         } else {
           // 8.0s Stage 1 & 2: Bold, Clear 3D Supernova Sphere + Dual Tilted Shockwave Halo Rings!
           float isRing = step(aux, 0.66);
-          float dt = uTime - 8.00;
+          float dt = uTime - uTD;
           if (dt <= 0.0 || dt > 5.0) {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0;
             vAlpha = 0.0; vCol = vec3(0.0); vKind = 7.0; return;
@@ -891,7 +893,7 @@ window.ready = false;
       else if (kind < 8.5) {
         float fwIdx = floor(aux * 4.0);
         float trailLag = fract(aux * 4.0);
-        float t0 = (fwIdx < 0.5) ? 9.00 : (fwIdx < 1.5 ? 10.05 : (fwIdx < 2.5 ? 11.10 : 12.10));
+        float t0 = (fwIdx < 0.5) ? uTD + 0.40 : (fwIdx < 1.5 ? uTD + 1.45 : (fwIdx < 2.5 ? uTD + 2.50 : uTD + 3.50));
         float dt = uTime - t0 - trailLag * 0.16;
         if (dt <= 0.0 || dt > 2.8) {
           gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0;
@@ -973,7 +975,7 @@ window.ready = false;
 
         float lifeEnv = sstep(0.0, 0.10, frac) * (1.0 - sstep(0.80, 1.0, frac));
         float tailFade = pow(1.0 - seg / 8.0, 1.45);
-        float climaxRich = 0.62 + 0.58 * sstep(7.9, 8.6, uTime) + uBeatPulse * 0.38;
+        float climaxRich = 0.62 + 0.58 * sstep(uTD - 0.1, uTD + 0.6, uTime) + uBeatPulse * 0.38;
         float sparkle = 0.68 + 0.52 * sin(uTime * 10.0 + phase * 88.0 - seg * 0.75);
         float isHead = step(seg, 0.5);
 
@@ -989,7 +991,7 @@ window.ready = false;
       // -------------------------------------------------------------------
       else if (kind < 11.5) {
         float u = aux;
-        float tBirth = 2.58 + (1.0 - pow(max(0.0, 1.0 - u), 1.0 / 1.85)) * 5.32;
+        float tBirth = uTW + 0.08 + (1.0 - pow(max(0.0, 1.0 - u), 1.0 / 1.85)) * 5.32;
         float age = uTime - tBirth;
         if (age <= 0.0) {
           gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0;
@@ -1012,7 +1014,7 @@ window.ready = false;
       // -------------------------------------------------------------------
       else {
         float u = aux;
-        float tBirth = 2.45 + (1.0 - pow(max(0.0, 1.0 - u), 1.0 / 1.85)) * 5.45;
+        float tBirth = uTW - 0.05 + (1.0 - pow(max(0.0, 1.0 - u), 1.0 / 1.85)) * 5.45;
         float age = uTime - tBirth;
         if (age <= 0.0) {
           gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0;
@@ -1897,7 +1899,7 @@ window.ready = false;
   function getCamera(t) {
     let angle, radius, camY, lookX = 0, lookY = 0, lookZ = 0, bank = 0, fov = 45;
 
-    if (t < 2.5) {
+    if (t < T_SPIRAL) {
       if (t < T0) {
         // 0-1.6s: Razor-sharp wide framing showing all 3 gilded geometric star-rings spinning & converging!
         const p = smootherstep(0.0, 1.0, t / T0);
@@ -1909,7 +1911,7 @@ window.ready = false;
         fov = lerp(45, 48, p);
       } else {
         // 1.6-2.5s: Impact breath -> exhilarating swoop right down to extreme low-angle beside trunk & star-sea!
-        const p = smootherstep(0.0, 1.0, (t - T0) / (2.5 - T0));
+        const p = smootherstep(0.0, 1.0, (t - T0) / (T_SPIRAL - T0));
         angle = lerp(0.0, 0.35, p);
         radius = lerp(6.4, 4.15, p);
         camY = lerp(-0.55, -2.22, p); // Extreme low-angle right above undulating gold star-sea!
@@ -1917,9 +1919,9 @@ window.ready = false;
         bank = lerp(0.0, -0.055, p);
         fov = lerp(48, 62, p);
       }
-    } else if (t < 8.0) {
+    } else if (t < TD) {
       // 2.5-8.0s: EXTREME LOW-ANGLE 270-DEG (1.5*PI) SPIRAL CHASE + EXACT WAVEFRONT SYNC!
-      const p = (t - 2.5) / 5.5;
+      const p = (t - T_SPIRAL) / (TD - T_SPIRAL);
       const pFastSlow = 1.0 - Math.pow(1.0 - p, 1.85);
       // Exact 270-degree (4.712389 rad) tight hero spiral!
       angle = 0.35 + pFastSlow * (Math.PI * 1.5);
@@ -1931,22 +1933,22 @@ window.ready = false;
       camY = lerp(-2.22, Math.min(2.05, waveY - 1.38), smoothstep(0.0, 0.92, pFastSlow));
       bank = -0.072 * Math.sin(p * Math.PI);
       fov = lerp(62, 50, pFastSlow);
-    } else if (t < 13.0) {
+    } else if (t < TC) {
       // 8.0-13.0s: INSTANT EXPLOSIVE PULLBACK ON DROP @ 8.0s + MAJESTIC FULL-REFLECTION ORBIT!
-      const p = (t - 8.0) / 5.0;
-      const pull = 1.0 - Math.exp(-(t - 8.0) * 2.8);
+      const p = (t - TD) / (TC - TD);
+      const pull = 1.0 - Math.exp(-(t - TD) * 2.8);
       const pe = smootherstep(0.0, 1.0, p);
       // Continues smoothly from angle = 0.35 + 4.712 = 5.062 -> 6.283 + 0.12!
       angle = 5.062389 + p * 1.32 + 0.12 * Math.sin(p * Math.PI);
       radius = lerp(3.55, 11.4, pull) - 0.45 * Math.sin(p * Math.PI);
       camY = lerp(2.15, 0.35, pe) + 0.45 * Math.sin(p * Math.PI);
       // Frame slightly lower so BOTH towering tree AND shimmering mirror reflection shine in full glory!
-      lookY = lerp(3.30, -0.35, 1.0 - Math.exp(-(t - 8.0) * 2.2));
+      lookY = lerp(3.30, -0.35, 1.0 - Math.exp(-(t - TD) * 2.2));
       bank = 0.036 * Math.sin(p * Math.PI);
-      fov = lerp(50, 44, pe) + Math.exp(-(t - 8.0) * 4.5) * 6.0;
+      fov = lerp(50, 44, pe) + Math.exp(-(t - TD) * 4.5) * 6.0;
     } else {
       // 13.0-18.0s: Damped golden-ratio luxury finale (tree + reflection right 62%, pure obsidian left for title!)
-      const dt = t - 13.0;
+      const dt = t - TC;
       const g = smootherstep(0.0, 1.65, dt);
       const drift = (dt / 5.0) * 0.20;
       angle = lerp(6.382389, 6.2831853 + 0.18, g) + drift;
@@ -1965,8 +1967,8 @@ window.ready = false;
       shakeX += Math.sin(d * 62.0) * amp;
       shakeY += Math.cos(d * 74.0) * amp;
     }
-    if (t >= 8.0 && t < 8.65) {
-      const d = t - 8.0, amp = Math.exp(-d * 7.8) * 0.18;
+    if (t >= TD && t < TD + 0.65) {
+      const d = t - TD, amp = Math.exp(-d * 7.8) * 0.18;
       shakeX += Math.sin(d * 56.0) * amp;
       shakeY += Math.cos(d * 68.0) * amp;
     }
@@ -2048,7 +2050,7 @@ window.ready = false;
   }
 
   function updateTypography(t) {
-    const fadeOut = 1.0 - smoothstep(17.55, 18.0, t) * 0.15;
+    const fadeOut = 1.0 - smoothstep(LOOP - 0.45, LOOP, t) * 0.15;
     function setReveal(el, t0, dy) {
       if (t < t0) { setStyle(el, 'opacity', '0'); setStyle(el, 'transform', `translateY(${dy}px)`); return; }
       const s = spring(t - t0, 10.5, 0.88);
@@ -2056,23 +2058,23 @@ window.ready = false;
       setStyle(el, 'opacity', op.toFixed(4));
       setStyle(el, 'transform', `translateY(${((1 - s) * dy).toFixed(2)}px)`);
     }
-    setReveal(elEyebrow, 13.20, 18);
-    setReveal(elLine1, 13.34, 28);
-    setReveal(elLine2, 13.48, 28);
-    setReveal(elSub, 13.78, 20);
-    setReveal(elTag, 13.95, 12);
+    setReveal(elEyebrow, 13.80, 18);
+    setReveal(elLine1, 13.94, 28);
+    setReveal(elLine2, 14.08, 28);
+    setReveal(elSub, 14.38, 20);
+    setReveal(elTag, 14.55, 12);
 
-    if (t < 13.62) {
+    if (t < 14.22) {
       setStyle(elRule, 'opacity', '0');
       setStyle(elRule, 'transform', 'scaleX(0)');
     } else {
-      const rs = spring(t - 13.62, 12.0, 0.85);
-      setStyle(elRule, 'opacity', (smoothstep(13.62, 13.95, t) * fadeOut).toFixed(4));
+      const rs = spring(t - 14.22, 12.0, 0.85);
+      setStyle(elRule, 'opacity', (smoothstep(14.22, 14.55, t) * fadeOut).toFixed(4));
       setStyle(elRule, 'transform', `scaleX(${Math.max(0, rs).toFixed(4)})`);
       // Haute-joaillerie restrained molten-gold shimmer sweep across headline & gold divider rule!
-      const sweep = clamp((t - 13.85) / 3.8, 0, 1);
+      const sweep = clamp((t - 14.45) / 3.8, 0, 1);
       const posPct = (100 - sweep * 100).toFixed(2);
-      const posPct2 = (100 - clamp((t - 14.05) / 3.8, 0, 1) * 100).toFixed(2);
+      const posPct2 = (100 - clamp((t - 14.45) / 3.8, 0, 1) * 100).toFixed(2);
       setStyle(elLine1, 'backgroundPosition', `${posPct}% 50%`);
       setStyle(elLine2, 'backgroundPosition', `${posPct2}% 50%`);
       setStyle(elRule, 'backgroundPosition', `${posPct}% 50%`);
@@ -2104,25 +2106,26 @@ window.ready = false;
     const vp = mulMat(perspective(cam.fov * Math.PI / 180, W / H, 0.1, 140), lookAt(cam.eye, cam.center, cam.up));
 
     // Exact 117.2 BPM beat pulse matching Snigellin - Sakura Tears (0.512s/beat, silent breath 6.3-7.98s, huge Drop @ 8.0s!)
-    const beatFrac = (t / 0.512) % 1.0;
+    // 音轨前 8s 被拉伸 7.5%（8.0→8.6），所以拍间隔从 0.512 变成 0.5504；drop 之后恢复原速
+    const beatFrac = t < TD ? (t / 0.5504) % 1.0 : ((t - TD) / 0.512) % 1.0;
     const beatRaw = Math.exp(-beatFrac * 5.2);
-    const beatWeight = t < T0 ? 0.25 : (t < 6.2 ? 0.58 : (t < 7.98 ? 0.12 : (t < 16.5 ? 1.0 : 0.42)));
+    const beatWeight = t < T0 ? 0.25 : (t < 6.8 ? 0.58 : (t < TD - 0.02 ? 0.12 : (t < 17.1 ? 1.0 : 0.42)));
     const beatPulse = beatRaw * beatWeight;
 
     // 只和时间有关、与顶点无关的量，全部在 JS 里算一次再传进去
-    const pWeave = clamp((t - 2.5) / 5.42, 0, 1);
+    const pWeave = clamp((t - T_SPIRAL) / 5.42, 0, 1);
     const weaveU = 1 - Math.pow(1 - pWeave, 1.85);
     let waveU = 0, waveAmp = 0;
-    if (t >= 8.0) {
-      const barLocal = mod2(t - 8.0, 2.048);
+    if (t >= TD) {
+      const barLocal = mod2(t - TD, 2.048);
       waveU = barLocal * 0.85;
       waveAmp = 1 - smoothstep(1.25, 1.9, barLocal);
     }
 
-    const energy = smoothstep(T0 - 0.10, 2.5, t) * 0.45 + smoothstep(2.5, 8.0, t) * 0.55;
+    const energy = smoothstep(T0 - 0.10, T_SPIRAL, t) * 0.45 + smoothstep(T_SPIRAL, TD, t) * 0.55;
     let flash = 0.0;
     if (t >= T0 && t < T0 + 0.9) flash += Math.exp(-(t - T0) * 6.5) * 0.58;
-    if (t >= 8.0 && t < 9.2) flash += Math.exp(-(t - 8.0) * 5.2) * 0.68;
+    if (t >= TD && t < TD + 1.2) flash += Math.exp(-(t - TD) * 5.2) * 0.68;
 
     // 1. Render full scene into 1.5x SUPERSAMPLED HDR FBO (2880x1620)!
     gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFBO.fb);
@@ -2167,6 +2170,8 @@ window.ready = false;
       gl.uniform1f(U(partProg, 'uWaveAmp'), waveAmp);
       gl.uniform1f(U(partProg, 'uCull'), CULL);
       gl.uniform1f(U(partProg, 'uT0'), T0);
+      gl.uniform1f(U(partProg, 'uTD'), TD);
+      gl.uniform1f(U(partProg, 'uTW'), T_SPIRAL);
       gl.uniform1f(U(partProg, 'uReflect'), reflect);
       gl.drawArrays(gl.POINTS, 0, count);
     }
@@ -2211,7 +2216,12 @@ window.ready = false;
      ====================================================================== */
   let CULL = (SMALL && !CAPTURE) ? 1 : 0;
   if (qualityStep >= 2) CULL = 1;
-  const LOOP = 18.0;
+  // 片头放慢到 1.6s 后，整支片从 18.0s 顺延 0.6s 到 18.6s：
+  // 俯冲保持原版 1.5s、结晶生长保持 5.5s、超新星与终章按原速后移，没有任何一段被压缩。
+  const T_SPIRAL = T0 + 1.5;   // 3.1s 俯冲结束 / 螺旋开始
+  const TD = 8.6;              // 超新星 drop（音轨 8.0s 拉伸后落在这里）
+  const TC = 13.6;             // 终章开始
+  const LOOP = 18.6;
   const stageEl = document.getElementById('stage');
   const bootEl = document.getElementById('boot');
   const hintEl = document.getElementById('hint');
@@ -2399,7 +2409,7 @@ window.ready = false;
     /* 预热：把时间轴上会走到的分支都真画一遍，并用 gl.finish() 逼 GPU 落地。
        首帧慢的根因不是下载资源，而是驱动侧的懒编译 / 显存懒分配 / 着色器特化，
        这些必须在封面还盖着的时候做完，否则会砸进第一遍播放里。 */
-    const WARM = (CAPTURE || NOWARM) ? [] : [0, T0 - 0.05, T0 + 0.30, 8.15];   // T0 后才开倒影 pass，8.0s 才有撞击与耀斑
+    const WARM = (CAPTURE || NOWARM) ? [] : [0, T0 - 0.05, T_SPIRAL + 0.1, TD + 0.4];   // 覆盖倒影 pass 与 drop 后的耀斑
     let worst = 0;
     for (let i = 0; i < WARM.length; i++) {
       const a = performance.now();
