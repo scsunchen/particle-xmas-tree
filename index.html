@@ -205,6 +205,7 @@ window.ready = false;
 
   // ---- 分辨率自适应：画布跟随视口宽高比，像素量按设备 DPR 与预算取最优 ----
   const qOverride = parseFloat(QS.get('q') || '');
+  const T0 = 1.6;   // 撞击/点火时刻：原版写死 1.0s，片头放慢后推迟到 1.6s（2.5s 之后的编排不变）
   const DPR = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2.5);
   const BUDGET = 0.95e6;        // 手机档像素预算上限；桌面档见 computeSize
   const STEP_OVR = QS.has('step') ? Math.max(0, Math.min(3, parseInt(QS.get('step'), 10) || 0)) : -1;
@@ -523,6 +524,7 @@ window.ready = false;
     uniform float uWaveU;   // 金色律动波位置
     uniform float uWaveAmp; // 律动波包络 0 = 关闭
     uniform float uCull;    // 1.0 = 低端设备，剔除超大柔光粒子（填充率开销最大）
+    uniform float uT0;      // 撞击/点火时刻（原版写死 1.0s，片头放慢后由 JS 传入 1.6s）
     out vec3 vCol;
     out float vKind;
     out float vAlpha;
@@ -668,7 +670,7 @@ window.ready = false;
       else if (kind < 3.5) {
         float rDist = length(pos.xz);
         // Awakens radially from center right when the 3 gilded star-rings converge @ t = 1.00s!
-        float wakeR = max(0.0, (uTime - 0.96) * 7.2);
+        float wakeR = max(0.0, (uTime - (uT0 - 0.04)) * 7.2);
         float wake = sstep(rDist - 0.65, rDist + 0.15, wakeR);
         float preDust = exp(-rDist * 0.55) * 0.08;
         float vis = max(preDust, wake);
@@ -682,11 +684,11 @@ window.ready = false;
         swell *= smoothstep(0.35, 1.8, rDist) * (0.75 + 0.45 * uBeatPulse);
 
         // Continuous rhythmic expanding golden ripple light-rings radiating from trunk roots every 2.048s!
-        float ringPhase = mod(max(0.0, uTime - 1.0), 2.048);
+        float ringPhase = mod(max(0.0, uTime - uT0), 2.048);
         float rWave = ringPhase * 4.6;
-        float ringGlow = (uTime >= 1.0) ? exp(-pow((rDist - rWave) * 2.6, 2.0)) * (1.0 - sstep(1.35, 2.04, ringPhase)) : 0.0;
+        float ringGlow = (uTime >= uT0) ? exp(-pow((rDist - rWave) * 2.6, 2.0)) * (1.0 - sstep(1.35, 2.04, ringPhase)) : 0.0;
         // Extra powerful shockwave rings @ t=1.0s & t=8.0s!
-        float imp1 = (uTime > 1.0 && uTime < 3.8) ? exp(-pow((rDist - (uTime - 1.0) * 4.5) * 2.2, 2.0)) * exp(-(uTime - 1.0) * 0.78) : 0.0;
+        float imp1 = (uTime > uT0 && uTime < uT0 + 2.8) ? exp(-pow((rDist - (uTime - uT0) * 4.5) * 2.2, 2.0)) * exp(-(uTime - uT0) * 0.78) : 0.0;
         float imp2 = (uTime > 8.0 && uTime < 11.5) ? exp(-pow((rDist - (uTime - 8.0) * 4.8) * 1.9, 2.0)) * exp(-(uTime - 8.0) * 0.70) : 0.0;
         float totalRing = clamp(ringGlow * 0.85 + imp1 * 1.65 + imp2 * 1.75, 0.0, 2.2);
 
@@ -760,22 +762,22 @@ window.ready = false;
       // Rich multi-band luxury rings, compass jewel nodes, trailing stardust wakes & blazing singularity!
       // -------------------------------------------------------------------
       else if (kind < 6.5) {
-        if (uTime > 1.62) {
+        if (uTime > uT0 + 0.62) {
           gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0;
           vAlpha = 0.0; vCol = vec3(0.0); vKind = 6.0; return;
         }
-        float p = clamp(uTime / 1.00, 0.0, 1.0);
+        float p = clamp(uTime / uT0, 0.0, 1.0);
         float shrink = 1.0 - pow(p, 2.05);
         vec3 centerP = vec3(0.0, mix(0.22, floorY + 0.18, pow(p, 1.6)), 0.0);
-        float hotCore = exp(-abs(uTime - 1.0) * 8.5);
+        float hotCore = exp(-abs(uTime - uT0) * 8.5);
         float fadeIn = sstep(0.0, 0.10, uTime);
-        float fadeOut = 1.0 - sstep(1.02, 1.58, uTime);
+        float fadeOut = 1.0 - sstep(uT0 + 0.02, uT0 + 0.58, uTime);
 
         if (aux >= 0.92) {
           // Blazing swirling golden-diamond energy singularity gathering right at the convergence core!
-          float subR = (uTime <= 1.0)
+          float subR = (uTime <= uT0)
             ? (0.28 + (1.0 - p) * 1.15 + sin(uTime * 9.0 + phase * 18.0) * 0.08)
-            : (0.20 + (uTime - 1.0) * 16.5);
+            : (0.20 + (uTime - uT0) * 16.5);
           vec3 rp = aPos * subR;
           rp.xz = rot2(rp.xz, uTime * (5.2 + p * 8.0) + phase * 6.28);
           rp.xy = rot2(rp.xy, uTime * 3.1);
@@ -825,7 +827,7 @@ window.ready = false;
       else if (kind < 7.5) {
         if (aux < 0.45) {
           // 1.0s Triple-Dense Expanding Concentric Gold & Jewel Shockwave Rings on Star-Sea!
-          float dt = uTime - 1.00;
+          float dt = uTime - uT0;
           if (dt <= 0.0 || dt > 3.0) {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0;
             vAlpha = 0.0; vCol = vec3(0.0); vKind = 7.0; return;
@@ -920,7 +922,7 @@ window.ready = false;
       // -------------------------------------------------------------------
       else if (kind < 9.5) {
         float v = aux;
-        float tBirth = 1.05 + v * 1.25;
+        float tBirth = uT0 + 0.05 + v * 1.05;   // 树干随 1.6s 的撞击从星海中心立起
         float age = uTime - tBirth;
         if (age <= 0.0) {
           gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0;
@@ -1052,16 +1054,17 @@ window.ready = false;
       // 避免 85 万点在一点上叠加过曝（起点那一颗"光核"由背景着色器单独绘制）。
       // 循环回 0s 时不再"光环凭空出现"；t >= 1.20s 之后这段完全不生效。
       // -------------------------------------------------------------------
-      float delayR = phase * 0.42;
-      float gRaw = clamp((uTime - delayR) / 0.78, 0.0, 1.0);
+      float delayR = phase * 0.45;
+      float gRaw = clamp((uTime - 0.06 - delayR) / 1.00, 0.0, 1.0);
       if (gRaw < 0.999) {
-        float g = smoothstep(0.16, 0.92, gRaw);
+        float g = smoothstep(0.14, 0.95, gRaw);
         vec3 seed = vec3(0.0, 0.55, 0.0);
         vec3 scatter = vec3(sin(phase * 47.3 + kind * 3.1),
                             cos(phase * 39.7 + kind * 5.7),
                             sin(phase * 61.1 + kind * 2.3)) * 0.34 * pow(1.0 - g, 1.5);
         pos = mix(seed + scatter, pos, g);
-        alpha *= smoothstep(0.10, 0.42, gRaw);
+        // 只有快落位时才显形（0.50-0.92）：避免"半路粒子"在半空连成一道亮柱
+        alpha *= smoothstep(0.50, 0.92, gRaw);
         sz *= 0.45 + 0.55 * g;
       }
 
@@ -1895,9 +1898,9 @@ window.ready = false;
     let angle, radius, camY, lookX = 0, lookY = 0, lookZ = 0, bank = 0, fov = 45;
 
     if (t < 2.5) {
-      if (t < 1.0) {
-        // 0-1s: Razor-sharp wide framing showing all 3 gilded geometric star-rings spinning & converging!
-        const p = smootherstep(0.0, 1.0, t);
+      if (t < T0) {
+        // 0-1.6s: Razor-sharp wide framing showing all 3 gilded geometric star-rings spinning & converging!
+        const p = smootherstep(0.0, 1.0, t / T0);
         angle = lerp(-0.45, 0.0, p);
         radius = lerp(10.6, 6.4, p);
         camY = lerp(2.15, -0.55, p);
@@ -1905,8 +1908,8 @@ window.ready = false;
         bank = lerp(-0.04, 0.0, p);
         fov = lerp(45, 48, p);
       } else {
-        // 1.0-2.5s: Impact breath -> exhilarating swoop right down to extreme low-angle beside trunk & star-sea!
-        const p = smootherstep(0.0, 1.0, (t - 1.0) / 1.5);
+        // 1.6-2.5s: Impact breath -> exhilarating swoop right down to extreme low-angle beside trunk & star-sea!
+        const p = smootherstep(0.0, 1.0, (t - T0) / (2.5 - T0));
         angle = lerp(0.0, 0.35, p);
         radius = lerp(6.4, 4.15, p);
         camY = lerp(-0.55, -2.22, p); // Extreme low-angle right above undulating gold star-sea!
@@ -1957,8 +1960,8 @@ window.ready = false;
 
     // Crisp subtle impact micro-shake @ 1.0s & 8.0s
     let shakeX = 0, shakeY = 0;
-    if (t >= 1.0 && t < 1.55) {
-      const d = t - 1.0, amp = Math.exp(-d * 9.0) * 0.16;
+    if (t >= T0 && t < T0 + 0.55) {
+      const d = t - T0, amp = Math.exp(-d * 9.0) * 0.16;
       shakeX += Math.sin(d * 62.0) * amp;
       shakeY += Math.cos(d * 74.0) * amp;
     }
@@ -2103,7 +2106,7 @@ window.ready = false;
     // Exact 117.2 BPM beat pulse matching Snigellin - Sakura Tears (0.512s/beat, silent breath 6.3-7.98s, huge Drop @ 8.0s!)
     const beatFrac = (t / 0.512) % 1.0;
     const beatRaw = Math.exp(-beatFrac * 5.2);
-    const beatWeight = t < 1.0 ? 0.25 : (t < 6.2 ? 0.58 : (t < 7.98 ? 0.12 : (t < 16.5 ? 1.0 : 0.42)));
+    const beatWeight = t < T0 ? 0.25 : (t < 6.2 ? 0.58 : (t < 7.98 ? 0.12 : (t < 16.5 ? 1.0 : 0.42)));
     const beatPulse = beatRaw * beatWeight;
 
     // 只和时间有关、与顶点无关的量，全部在 JS 里算一次再传进去
@@ -2116,9 +2119,9 @@ window.ready = false;
       waveAmp = 1 - smoothstep(1.25, 1.9, barLocal);
     }
 
-    const energy = smoothstep(0.95, 2.5, t) * 0.45 + smoothstep(2.5, 8.0, t) * 0.55;
+    const energy = smoothstep(T0 - 0.10, 2.5, t) * 0.45 + smoothstep(2.5, 8.0, t) * 0.55;
     let flash = 0.0;
-    if (t >= 1.0 && t < 1.9) flash += Math.exp(-(t - 1.0) * 6.5) * 0.58;
+    if (t >= T0 && t < T0 + 0.9) flash += Math.exp(-(t - T0) * 6.5) * 0.58;
     if (t >= 8.0 && t < 9.2) flash += Math.exp(-(t - 8.0) * 5.2) * 0.68;
 
     // 1. Render full scene into 1.5x SUPERSAMPLED HDR FBO (2880x1620)!
@@ -2140,10 +2143,10 @@ window.ready = false;
       const cw = vp[3] * sx + vp[7] * sy + vp[11] * szw + vp[15];
       const cxp = (vp[0] * sx + vp[4] * sy + vp[8] * szw + vp[12]) / cw;
       const cyp = (vp[1] * sx + vp[5] * sy + vp[9] * szw + vp[13]) / cw;
-      const seedAmp = Math.max(0, 1 - smoothstep(0.10, 0.62, t)) * (0.88 + 0.12 * Math.sin(t * 26.0));
+      const seedAmp = Math.max(0, 1 - smoothstep(0.30, 1.50, t)) * (0.90 + 0.10 * Math.sin(t * 18.0));
       gl.uniform2f(U(bgProg, 'uSeedUV'), cxp * 0.5 + 0.5, cyp * 0.5 + 0.5);
       gl.uniform1f(U(bgProg, 'uAspect'), SW / SH);
-      gl.uniform1f(U(bgProg, 'uSeedAmp'), (t < 0.75 && cw > 0.01) ? seedAmp : 0.0);
+      gl.uniform1f(U(bgProg, 'uSeedAmp'), (t < 1.55 && cw > 0.01) ? seedAmp : 0.0);
     }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
@@ -2163,12 +2166,13 @@ window.ready = false;
       gl.uniform1f(U(partProg, 'uWaveU'), waveU);
       gl.uniform1f(U(partProg, 'uWaveAmp'), waveAmp);
       gl.uniform1f(U(partProg, 'uCull'), CULL);
+      gl.uniform1f(U(partProg, 'uT0'), T0);
       gl.uniform1f(U(partProg, 'uReflect'), reflect);
       gl.drawArrays(gl.POINTS, 0, count);
     }
 
     // 1A. LIVE MIRROR REFLECTION PASS (below y = floorY): Sculpted Crystal Boughs + Trunk + Ribbons + Star!
-    if (t >= 1.00 && !CULL) drawParticles(-1.0);   // 低端档省掉整趟倒影 pass
+    if (t >= T0 && !CULL) drawParticles(-1.0);   // 低端档省掉整趟倒影 pass
 
     // 1B. MAIN 3D PARTICLES (~385,000 Pinpoint Crystal Boughs, V-Needles, Ribbons, Trunk, Star-Sea, Fireworks!)
     drawParticles(1.0);
@@ -2395,7 +2399,7 @@ window.ready = false;
     /* 预热：把时间轴上会走到的分支都真画一遍，并用 gl.finish() 逼 GPU 落地。
        首帧慢的根因不是下载资源，而是驱动侧的懒编译 / 显存懒分配 / 着色器特化，
        这些必须在封面还盖着的时候做完，否则会砸进第一遍播放里。 */
-    const WARM = (CAPTURE || NOWARM) ? [] : [0, 0.9, 1.25, 8.15];   // 1.0s 后才开倒影 pass，8.0s 才有撞击与耀斑
+    const WARM = (CAPTURE || NOWARM) ? [] : [0, T0 - 0.05, T0 + 0.30, 8.15];   // T0 后才开倒影 pass，8.0s 才有撞击与耀斑
     let worst = 0;
     for (let i = 0; i < WARM.length; i++) {
       const a = performance.now();
