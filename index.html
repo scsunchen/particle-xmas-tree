@@ -179,6 +179,7 @@ window.ready = false;
   const CAPTURE = QS.has('capture');                 // ?capture=1 → 渲染母带：1080p + 1.5x 超采样，行为与旧版一致
   const SMALL = matchMedia('(max-width: 900px)').matches || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
   const MUTE = QS.has('mute');
+  const NOWARM = QS.has('nowarm');   // 诊断用：跳过预热，对比首轮顿挫
   const FROZEN = QS.has('frozen');   // 只测性能/截图时用，不启动播放循环
 
   const canvas = document.getElementById('gl');
@@ -1807,6 +1808,8 @@ window.ready = false;
   bindAttr(1, colors, 3);
   bindAttr(2, metas, 4);
   await initStep(0.86, '上传显存');
+  // 顶点/颜色/元数据已经进显存，CPU 侧这 34 MB 大数组还给 GC，减少首轮 GC 抖动
+  positions.length = 0; colors.length = 0; metas.length = 0;
 
   function perspective(fov, aspect, near, far) {
     const f = 1.0 / Math.tan(fov / 2), nf = 1 / (near - far);
@@ -2163,6 +2166,7 @@ window.ready = false;
   const gStat = document.getElementById('gStat');
 
   window.__stats = { count, W, H, SW, SH, SS, cull: CULL, capture: CAPTURE, quality: qualityStep };
+  window.__dts = new Float32Array(240); window.__dtsN = 0;
 
   /* ---------------- 载入进度（真实阶段） ---------------- */
   function setProgress(p, label) {
@@ -2214,12 +2218,14 @@ window.ready = false;
 
   let playing = false, t0 = 0, lastTs = 0, emaMs = 16, frames = 0;
 
-  // 帧率看门狗：慢设备自动降档（分辨率 → 泛光 → 倒影），避免整页卡死
+  // 帧率看门狗：慢设备自动降档（分辨率 → 泛光 → 倒影）
+  // 前 60 帧不判（首轮还有 JIT/GPU 升频的抖动），阈值也放宽，避免自己给自己制造顿挫
   function governor(dtMs) {
     if (STEP_OVR >= 0) return;
     emaMs = emaMs * 0.88 + dtMs * 0.12;
-    if (++frames % 40 !== 0) return;
-    if (emaMs > 34 && qualityStep < 3) {
+    frames++;
+    if (frames < 60 || frames % 45 !== 0) return;
+    if (emaMs > 48 && qualityStep < 3) {
       qualityStep++;
       if (qualityStep >= 2) CULL = 1;
       applySize();
@@ -2230,9 +2236,11 @@ window.ready = false;
 
   function frame(ts) {
     if (!playing) return;
-    const dt = lastTs ? Math.min(160, ts - lastTs) : 16.7;
+    const raw = lastTs ? ts - lastTs : 16.7;
+    const dt = Math.min(160, raw);
     lastTs = ts;
     window.render(nowT());
+    if (window.__dts) window.__dts[window.__dtsN++ % 240] = raw;   // 首轮/次轮帧时间诊断用（不截断）
     if (!booted) bootDone();
     if (!CAPTURE) governor(dt);
     requestAnimationFrame(frame);
@@ -2332,19 +2340,38 @@ window.ready = false;
       (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve(),
       new Promise(r => setTimeout(r, 1200))
     ]);
-    setProgress(0.92, '预热首帧');
+    setProgress(0.9, '预热着色器');
     await nextPaint();
-    const tPre = performance.now();
-    window.render(0);          // 首帧与播放起点同机位，撤封面即见画
-    // 首帧就慢（软件光栅/低端机）：先降档再进播放，避免进去就卡成 PPT
-    const firstMs = performance.now() - tPre;
-    if (!CAPTURE && STEP_OVR < 0 && firstMs > 1500 && qualityStep < 2) {
-      qualityStep = 2; CULL = 1;
-      applySize();
-      setProgress(0.96, '设备较慢 · 自动降档');
+    /* 预热：把时间轴上会走到的分支都真画一遍，并用 gl.finish() 逼 GPU 落地。
+       首帧慢的根因不是下载资源，而是驱动侧的懒编译 / 显存懒分配 / 着色器特化，
+       这些必须在封面还盖着的时候做完，否则会砸进第一遍播放里。 */
+    const WARM = (CAPTURE || NOWARM) ? [] : [0, 0.9, 1.25, 8.15];   // 1.0s 后才开倒影 pass，8.0s 才有撞击与耀斑
+    let worst = 0;
+    for (let i = 0; i < WARM.length; i++) {
+      const a = performance.now();
+      window.render(WARM[i]);
+      gl.finish();
+      const d = performance.now() - a;
+      if (i > 0 && d > worst) worst = d;                // 第 0 帧含一次性分配，不当样本
+      setProgress(0.9 + 0.02 * (i + 1), '预热首帧 ' + (i + 1) + '/' + WARM.length);
       await nextPaint();
-      window.render(0);
     }
+    // 用预热实测帧时间定档：进播放后就不再改尺寸，避免播到一半重建 FBO 造成顿挫
+    if (!CAPTURE && STEP_OVR < 0 && worst > 0) {
+      const need = worst > 55 ? 3 : worst > 34 ? 2 : worst > 22 ? 1 : 0;
+      if (need > qualityStep) {
+        qualityStep = need;
+        if (qualityStep >= 2) CULL = 1;
+        applySize();
+        setProgress(0.97, '按设备能力定档 · 档位 ' + qualityStep);
+        await nextPaint();
+      }
+    }
+    setProgress(0.98, '整装待发');
+    await nextPaint();
+    gl.finish();
+    window.render(0);          // 停在起点画面上，撤封面即见第一帧
+    gl.finish();
     window.ready = true;
     setProgress(1, '就绪');
     await nextPaint();
