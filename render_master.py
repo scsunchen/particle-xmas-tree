@@ -21,7 +21,7 @@ def main():
     ap.add_argument("out")
     ap.add_argument("--size", default="1920x1080")
     ap.add_argument("--fps", type=int, default=60)
-    ap.add_argument("--duration", type=float, default=18.0)
+    ap.add_argument("--duration", type=float, default=18.6)
     ap.add_argument("--audio", required=True)
     ap.add_argument("--crf", type=int, default=12)
     a = ap.parse_args()
